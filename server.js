@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { simulateSquad } from './simulation.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const dbDir = join(__dirname, 'data');
@@ -127,8 +128,8 @@ const namuWikiTitleAliases = {
 };
 
 const runSql = (sql, json = false) => {
-  const args = json ? ['-json', dbPath, sql] : [dbPath, sql];
-  const output = execFileSync('sqlite3', args, { encoding: 'utf8' });
+  const args = json ? ['-json', dbPath] : [dbPath];
+  const output = execFileSync('sqlite3', args, { encoding: 'utf8', input: sql, maxBuffer: 16 * 1024 * 1024 });
   return json ? JSON.parse(output || '[]') : output;
 };
 
@@ -989,6 +990,16 @@ const server = createServer(async (request, response) => {
       }
 
       sendFile(response, filePath, contentType);
+      return;
+    }
+
+    if (request.method === 'POST' && path === '/api/simulation') {
+      try {
+        const result = await simulateSquad(await readBody(request));
+        sendJson(response, 200, result);
+      } catch (error) {
+        sendJson(response, error.status || 500, { error: error.message });
+      }
       return;
     }
 

@@ -44,7 +44,23 @@ npm install
 npm run dev
 ```
 
-## 빌드
+## 대미지 계산기 연동
+
+`nikke-calc/`의 계산기를 사용합니다. Python 3.13 이상과 계산기 데이터가 필요하며, 추가 Python 패키지는 필요하지 않습니다.
+Windows에서는 사용자 기본 경로의 Python313을 우선 사용합니다. 다른 위치에 설치했다면 PowerShell에서 실행 파일을 지정하세요.
+
+```powershell
+$env:PYTHON_EXECUTABLE = 'C:\path\to\python.exe'
+npm run dev:all
+```
+
+기존 API 서버가 실행 중이면 종료한 뒤 다시 실행하세요. 솔로/유니온 레이드 스쿼드에 5명을 편성하고
+‘대미지 시뮬레이션’을 펼쳐 10~180초 전투를 계산합니다. 기본 육성 스펙과 기본 적을 사용하는 기대값 계산이며,
+개인 계정 육성이나 아레나 PvP 결과는 반영하지 않습니다. 적용 스펙과 계산기 경고는 결과에 함께 표시됩니다.
+
+연동 검증: `node --test tests/simulation.test.js`
+
+## 프런트엔드 빌드
 
 ```bash
 npm run build

@@ -1072,3 +1072,9 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+.simulationControls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.simulationControls input { width: 90px; }
+.simulationTable { width: 100%; border-collapse: collapse; }
+.simulationTable th, .simulationTable td { padding: 8px 4px; text-align: right; border-bottom: 1px solid #d5dce5; }
+.simulationTable th:first-child, .simulationTable td:first-child { text-align: left; }
+.simulationSpec { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }

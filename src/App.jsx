@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SimulationPanel from './SimulationPanel';
 
 const manufacturers = ['엘리시온', '미실리스', '테트라', '필그림', '어브노멀'];
 const classes = ['화력형', '방어형', '지원형'];
@@ -1270,6 +1271,7 @@ function App() {
                       </div>
                     </div>
 
+                    {activeCategory !== 'arena' && <SimulationPanel key={JSON.stringify(squadNikkes.map((nikke) => nikke.name))} names={squadNikkes.map((nikke) => nikke.name)} />}
                     <details className="squadAnalysisDetails" defaultOpen={isActiveSquad}>
                       <summary>효과 체크</summary>
                       <div className="squadAnalysisBody">
