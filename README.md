@@ -47,6 +47,8 @@ npm run dev
 ## 대미지 계산기 연동
 
 `nikke-calc/`의 계산기를 사용합니다. Python 3.13 이상과 계산기 데이터가 필요하며, 추가 Python 패키지는 필요하지 않습니다.
+일반 `git clone`으로 받은 경우 `git submodule update --init nikke-calc`로 계산기와 데이터를 내려받으세요.
+앱의 **NIKKE 데이터 가져오기**로 계산기 캐릭터 중 로컬 DB에 없는 항목을 등록할 수 있습니다.
 Windows에서는 사용자 기본 경로의 Python313을 우선 사용합니다. 다른 위치에 설치했다면 PowerShell에서 실행 파일을 지정하세요.
 
 ```powershell

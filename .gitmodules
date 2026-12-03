@@ -1,0 +1,3 @@
+[submodule "nikke-calc"]
+	path = nikke-calc
+	url = https://github.com/Jgaram/nikke-calc.git

@@ -300,7 +300,6 @@ const getSegmentTarget = (textBeforeEffect, kind, sourceName, effectTail = '') =
 
 const parseEffectNumber = (value) => Number.parseFloat(String(value || '').replace(/[^\d.]/g, '')) || 0;
 
-const displayNikkeName = (nikke) => `${nikke.favoriteItemAvailable ? '💜 ' : ''}${nikke.name}`;
 
 const formatBurstCooldown = (value) => {
   const cooldown = Number.parseFloat(String(value || '').replace(/[^\d.]/g, ''));
@@ -912,11 +911,11 @@ function App() {
     try {
       setImportingDildoro(true);
       setImportMessage('');
-      const result = await requestJson('/import/nikke', { method: 'POST' });
+      const result = await requestJson('/import/nikke-calc', { method: 'POST' });
       setNikkes(result.nikkes);
       setApiError('');
       setImportMessage(
-        `NIKKE SSR ${result.total}명 적용 완료: 신규 ${result.created}명, 업데이트 ${result.updated}명, 제외 ${result.skipped}명`,
+        `NIKKE 데이터 가져오기 완료 · 신규 ${result.created}명 · 기존 등록 ${result.existing}명 · 제외 ${result.skipped}명`,
       );
     } catch (error) {
       setApiError(error.message);
@@ -980,7 +979,7 @@ function App() {
 
   const renderSkillTooltip = (nikke, className = 'skillTooltip') => (
     <div className={`${className}${getSkillTooltipDensityClass(nikke)}`} role="tooltip">
-      <strong>{displayNikkeName(nikke)}</strong>
+      <strong>{nikke.name}</strong>
       <div className="skillTooltipBody">
         {skillTextFields.some((field) => nikke[field.name]) ? (
           skillTextFields.map((field) =>
@@ -1003,7 +1002,7 @@ function App() {
 
   const renderNikkeImage = (nikke, className = 'portrait', imageSource = nikke.fullImageUrl || nikke.imageUrl, showSkillTooltip = true) => (
     <div
-      className={`imageTooltipWrap ${className === 'tileImage' || className === 'slotImage' ? 'faceImageWrap' : ''}`}
+      className="imageTooltipWrap"
       onMouseEnter={showSkillTooltip ? (event) => showTooltip(event, nikke) : undefined}
       onMouseMove={showSkillTooltip ? (event) => showTooltip(event, nikke) : undefined}
       onMouseLeave={showSkillTooltip ? hideTooltip : undefined}
@@ -1015,12 +1014,12 @@ function App() {
         draggable
         onDragStart={(event) => startDrag(event, nikke.id)}
         onDragEnd={() => setDraggingId(null)}
-        src={imageSource || nikke.faceImageUrl || 'https://placehold.co/360x240?text=NIKKE'}
-        alt={`${displayNikkeName(nikke)} 이미지`}
+        src={nikke.calculatorImageUrl || imageSource || nikke.faceImageUrl || 'https://placehold.co/360x240?text=NIKKE'}
+        alt={`${nikke.name} 이미지`}
       />
       <div className="imageInfoOverlay" aria-hidden="true">
-        <strong>{displayNikkeName(nikke)}</strong>
-        <span>
+        <strong>{nikke.name}</strong>
+        <span className="imageInfoBurst">
           {nikke.rarity} · {nikke.burst}
         </span>
         <span>
@@ -1054,7 +1053,7 @@ function App() {
         <li
           key={nikke.id}
           className={`nikkeTile ${selected ? 'selected' : ''} ${unavailable ? 'unavailable' : ''} ${draggingId === nikke.id ? 'dragging' : ''}`}
-          aria-label={`${displayNikkeName(nikke)} 편성 후보`}
+          aria-label={`${nikke.name} 편성 후보`}
           onClick={() => {
             if (!unavailable) {
               toggleSquadSelection(nikke.id);
@@ -1078,7 +1077,7 @@ function App() {
         {renderNikkeImage(nikke)}
         <div className="cardBody">
           <div className="titleRow">
-            <strong>{displayNikkeName(nikke)}</strong>
+            <strong>{nikke.name}</strong>
             <span className="badge rarity">{nikke.rarity}</span>
             <span className="badge">{nikke.burst}</span>
             {nikke.favoriteItemAvailable && <span className="badge favorite">애장품</span>}

@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const calculatorDir = fileURLToPath(new URL('./nikke-calc/', import.meta.url));
+const timelineScript = fileURLToPath(new URL('./scripts/simulate-damage-timeline.py', import.meta.url));
 const installedPython = join(homedir(), 'AppData/Local/Programs/Python/Python313/python.exe');
 const python = process.env.PYTHON_EXECUTABLE || (existsSync(installedPython) ? installedPython : process.platform === 'win32' ? 'py' : 'python3');
 const normalizeName = (name) => name.normalize('NFKC').replace(/\s+/g, '').replace(/：/g, ':');
+const bossCodes = new Set(['작열', '수냉', '전격', '철갑', '풍압']);
 let running = false;
 
 export async function simulateSquad(body) {
@@ -17,6 +19,8 @@ export async function simulateSquad(body) {
   }
   const duration = body.duration ?? 180;
   if (!Number.isInteger(duration) || duration < 10 || duration > 180) fail('전투 시간은 10~180초의 정수로 입력해 주세요.');
+  const bossCode = body.bossCode ?? '';
+  if (bossCode !== '' && !bossCodes.has(bossCode)) fail('올바른 보스 속성을 선택해 주세요.');
   const names = Object.keys(JSON.parse(readFileSync(join(calculatorDir, 'data/parsed_nikke.json'), 'utf8')));
   const squad = body.squad.map((name) => {
     const matches = names.filter((candidate) => normalizeName(candidate) === normalizeName(name));
@@ -28,7 +32,7 @@ export async function simulateSquad(body) {
   running = true;
   try {
     return await new Promise((resolve, reject) => {
-      const child = execFile(python, ['-X', 'utf8', '-m', 'runner.sim', '--batch'], {
+      const child = execFile(python, ['-X', 'utf8', timelineScript], {
         cwd: calculatorDir, encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024,
         windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
       }, (error, stdout) => {
@@ -41,7 +45,9 @@ export async function simulateSquad(body) {
         resolve(result);
       });
       child.stdin.on('error', () => {});
-      child.stdin.end(`${JSON.stringify({ squad, sim: { duration, expected: true } })}\n`);
+      const request = { squad, sim: { duration, expected: true } };
+      if (bossCode) request.enemy = { code: bossCode };
+      child.stdin.end(`${JSON.stringify(request)}\n`);
     });
   } finally { running = false; }
 }

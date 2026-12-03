@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { simulateSquad } from './simulation.js';
@@ -11,6 +11,18 @@ const dbDir = join(__dirname, 'data');
 const dbPath = join(dbDir, 'nikkes.sqlite');
 const uploadDir = join(dbDir, 'uploads');
 const nikkeDataDir = join(uploadDir, 'nikke');
+const calculatorDir = join(__dirname, 'nikke-calc');
+const calculatorImageDir = join(calculatorDir, 'image');
+const calculatorImagePrefix = '/uploads/calculator/';
+const calculatorImages = new Set(existsSync(calculatorImageDir)
+  ? readdirSync(calculatorImageDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && extname(entry.name) === '.webp')
+    .map((entry) => entry.name)
+  : []);
+const getCalculatorImageUrl = (name) => {
+  const fileName = `${name.normalize('NFC').replace(/[\\/:：*?"<>|]/g, '_')}.webp`;
+  return calculatorImages.has(fileName) ? `${calculatorImagePrefix}${encodeURIComponent(fileName)}` : '';
+};
 const port = Number(process.env.API_PORT || 3001);
 const maxUploadBytes = 5 * 1024 * 1024;
 const imageMimeTypes = new Map([
@@ -163,15 +175,19 @@ const normalizeNikke = (nikke) => {
     return null;
   }
 
+  const calculatorImageUrl = getCalculatorImageUrl(nikke.name);
+
   try {
     return {
       ...nikke,
+      calculatorImageUrl,
       favoriteItemAvailable: nikke.favoriteItemAvailable === true || nikke.favoriteItemAvailable === 1 || nikke.favoriteItemAvailable === '1',
       buffEffects: JSON.parse(nikke.buffEffects || '[]'),
     };
   } catch {
     return {
       ...nikke,
+      calculatorImageUrl,
       favoriteItemAvailable: nikke.favoriteItemAvailable === true || nikke.favoriteItemAvailable === 1 || nikke.favoriteItemAvailable === '1',
       buffEffects: [],
     };
@@ -969,6 +985,58 @@ const importNikkeCharacters = () => {
   };
 };
 
+const importCalculatorCharacters = () => {
+  const parsed = JSON.parse(readFileSync(join(calculatorDir, 'data', 'parsed_nikke.json'), 'utf8'));
+  const scraped = JSON.parse(readFileSync(join(calculatorDir, 'scraper', 'nikke_scraped.json'), 'utf8'));
+  const nameKey = (name) => name.normalize('NFKC').replace(/\s+/g, '');
+  const existingNames = new Set(runSql('SELECT name FROM nikkes;', true).map(({ name }) => nameKey(name)));
+  const favoriteItems = new Set([...loadFavoriteItemReference().names].map(nameKey));
+  const createdNames = [];
+  const statements = [];
+  let existing = 0;
+  let skipped = 0;
+
+  for (const [name, character] of Object.entries(parsed)) {
+    const key = nameKey(name);
+    const raw = scraped[name];
+    const burst = nikkeBurstMap[character.burst_stage] || (character.burst_stage === 'A' ? '버스트 III' : '');
+    const fields = [character.rarity, character.manufacturer, character.class, burst, character.element_code, character.weapon_type];
+    const skills = Object.entries(raw?.['스킬'] || {}).map(([title, skill]) => {
+      const values = skill.values?.[10];
+      if (typeof skill.template !== 'string' || !Array.isArray(values)) return '';
+      const description = skill.template.replace(/\{(\d+)\}/g, (placeholder, index) => values[index] ?? placeholder);
+      return description && !/\{\d+\}/.test(description) ? `${title}\n${description}` : '';
+    });
+    if (!raw || fields.some((value) => !value) || skills.length !== 3 || skills.some((skill) => !skill)) {
+      skipped += 1;
+      continue;
+    }
+    if (existingNames.has(key)) {
+      existing += 1;
+      continue;
+    }
+
+    const [skill1, skill2, burstSkill] = skills;
+    const nikke = {
+      name, rarity: character.rarity, manufacturer: normalizeNikkeCorporation(character.manufacturer),
+      classType: character.class, burst, burstCooldown: normalizeCooldown(character.burst_cooldown),
+      code: character.element_code, weapon: character.weapon_type,
+      squadRole: `${character.class} · ${character.weapon_type} · ${character.element_code}`,
+      skill1, skill2, burstSkill, favoriteItemAvailable: favoriteItems.has(key),
+      imageUrl: getCalculatorImageUrl(name),
+    };
+    statements.push(`INSERT INTO nikkes (${columns.join(', ')}) VALUES (${nikkeValues(nikke)});`);
+    createdNames.push(name);
+    existingNames.add(key);
+  }
+
+  if (statements.length) runSql(`BEGIN IMMEDIATE;\n${statements.join('\n')}\nCOMMIT;`);
+  return {
+    created: createdNames.length, createdNames, existing, skipped,
+    nikkes: normalizeNikkes(runSql('SELECT * FROM nikkes ORDER BY id DESC;', true)),
+  };
+};
+
 const server = createServer(async (request, response) => {
   try {
     if (request.method === 'OPTIONS') {
@@ -978,6 +1046,17 @@ const server = createServer(async (request, response) => {
 
     const url = new URL(request.url, `http://${request.headers.host}`);
     const path = url.pathname;
+
+    if (request.method === 'GET' && path.startsWith(calculatorImagePrefix)) {
+      const fileName = decodeURIComponent(path.slice(calculatorImagePrefix.length));
+      if (!calculatorImages.has(fileName) || !existsSync(join(calculatorImageDir, fileName))) {
+        sendJson(response, 404, { error: 'Image not found.' });
+        return;
+      }
+
+      sendFile(response, join(calculatorImageDir, fileName), 'image/webp');
+      return;
+    }
 
     if (request.method === 'GET' && path.startsWith('/uploads/')) {
       const uploadPath = path.slice('/uploads/'.length);
@@ -1030,6 +1109,11 @@ const server = createServer(async (request, response) => {
         source: 'data/uploads/nikke',
         skillLevel: 10,
       });
+      return;
+    }
+
+    if (request.method === 'POST' && path === '/api/import/nikke-calc') {
+      sendJson(response, 200, importCalculatorCharacters());
       return;
     }
 
