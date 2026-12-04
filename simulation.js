@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const calculatorDir = fileURLToPath(new URL('./nikke-calc/', import.meta.url));
 const timelineScript = fileURLToPath(new URL('./scripts/simulate-damage-timeline.py', import.meta.url));
 const installedPython = join(homedir(), 'AppData/Local/Programs/Python/Python313/python.exe');
-const python = process.env.PYTHON_EXECUTABLE || (existsSync(installedPython) ? installedPython : process.platform === 'win32' ? 'py' : 'python3');
+export const python = process.env.PYTHON_EXECUTABLE || (existsSync(installedPython) ? installedPython : process.platform === 'win32' ? 'py' : 'python3');
 const normalizeName = (name) => name.normalize('NFKC').replace(/\s+/g, '').replace(/：/g, ':');
 const bossCodes = new Set(['작열', '수냉', '전격', '철갑', '풍압']);
 let running = false;
@@ -28,6 +28,13 @@ export async function simulateSquad(body) {
     return matches[0];
   });
   if (new Set(squad).size !== 5) fail('같은 니케를 중복 편성할 수 없습니다.');
+  const parsedSkills = JSON.parse(readFileSync(join(calculatorDir, 'data/parsed_skills.json'), 'utf8'));
+  const unparsed = squad.filter((name) => !Object.hasOwn(parsedSkills, name));
+  if (unparsed.length && body.allowUnparsed !== true) {
+    throw Object.assign(new Error(`계산용 스킬 효과가 아직 등록되지 않았습니다 · ${unparsed.join(', ')}`), {
+      status: 400, code: 'UNPARSED_SKILLS',
+    });
+  }
   if (running) fail('다른 스쿼드를 계산 중입니다. 잠시 후 다시 시도해 주세요.', 429);
   running = true;
   try {
@@ -42,10 +49,11 @@ export async function simulateSquad(body) {
         if (error || !result || !Array.isArray(result.members) || !Number.isFinite(result.total_damage)) {
           return reject(Object.assign(new Error(error?.code === 'ENOENT' ? 'Python을 찾지 못했습니다. PYTHON_EXECUTABLE 설정을 확인해 주세요.' : error?.killed ? '계산 시간이 초과되었습니다. 전투 시간을 줄여 주세요.' : '계산기를 실행하지 못했습니다.'), { status: 503 }));
         }
-        resolve(result);
+        resolve(unparsed.length ? { ...result, unparsedSkills: unparsed } : result);
       });
       child.stdin.on('error', () => {});
       const request = { squad, sim: { duration, expected: true } };
+      if (unparsed.length) request.sim.allow_unparsed = true;
       if (bossCode) request.enemy = { code: bossCode };
       child.stdin.end(`${JSON.stringify(request)}\n`);
     });

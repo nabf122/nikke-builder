@@ -195,11 +195,23 @@ button:disabled {
   font-size: 0.86rem;
 }
 
-.squadWorkspace {
+.squadWorkspace,
+.tierWorkspace {
   display: grid;
   grid-template-columns: minmax(620px, 1.35fr) minmax(360px, 0.65fr);
   gap: 10px;
   align-items: start;
+}
+
+.rosterPanel,
+.tierRoster {
+  --roster-inset: 10px;
+  position: sticky;
+  top: var(--roster-inset);
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  height: calc(100dvh - 2 * var(--roster-inset));
+  min-width: 0;
 }
 
 .categoryTabs {
@@ -666,16 +678,23 @@ textarea {
   list-style: none;
 }
 
-.tileList {
+.tileList,
+.tierCards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 8px;
-  max-height: calc(100vh - 250px);
-  min-height: 240px;
-  overflow: auto;
   margin: 0;
   padding: 2px;
   list-style: none;
+}
+
+.rosterPanel .tileList,
+.tierRoster .tierCards {
+  align-content: start;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .nikkeTile {
@@ -1001,8 +1020,14 @@ textarea {
     grid-template-columns: 1fr;
   }
 
-  .squadWorkspace {
+  .squadWorkspace,
+  .tierWorkspace {
     grid-template-columns: 1fr;
+  }
+
+  .rosterPanel,
+  .tierRoster {
+    position: static;
   }
 
   .summaryGrid,
@@ -1164,3 +1189,122 @@ textarea {
 
 .damageValues { margin-top: 12px; }
 .damageValues .simulationTable { font-size: 0.78rem; white-space: nowrap; }
+
+.mainMenu,
+.tierActions,
+.tierHeading,
+.tierSelection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mainMenu {
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.mainMenu [aria-pressed='true'] {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.squadPage:not([hidden]) { display: contents; }
+
+.tierBoard { container-type: inline-size; }
+.tierHeading { justify-content: space-between; }
+.tierStatus { margin: 0; }
+.tierRoster > h2 { margin-bottom: 12px; }
+.tierSelection { margin-top: 8px; }
+
+.tierRow {
+  --tier-label-width: clamp(64px, 10vw, 100px);
+  /* Reserve the tier label, 12px of padding, and four 8px gaps. */
+  --tier-card-width: calc((100cqw - var(--tier-label-width) - 44px) / 5);
+  display: grid;
+  grid-template-columns: var(--tier-label-width) minmax(0, 1fr);
+  min-height: calc(var(--tier-card-width) * 2);
+  margin-top: 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--border);
+  border-radius: 9px;
+  background: var(--surface-inset);
+}
+
+.tierLabel {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 5px;
+  background: var(--tier-color);
+  color: #101116;
+}
+
+.tierLabel input,
+.tierLabel button {
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+}
+
+.tierLabel input {
+  width: 100%;
+  padding: 2px;
+  text-align: center;
+  font-weight: 800;
+}
+
+.tierLabel button {
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 26px;
+}
+
+.tierRowContent {
+  position: relative;
+  min-width: 0;
+  padding-inline: 6px;
+}
+
+.tierPlace {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+}
+
+.tierRow .tierCards {
+  width: 100%;
+  padding: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.tierCard {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 2;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--border-strong);
+  border-radius: 7px;
+  color: #fff;
+  background: var(--surface-raised);
+  cursor: grab;
+}
+
+.tierCard[aria-pressed='true'] { border-color: var(--focus); }
+.tierCard:active { cursor: grabbing; }
+
+.tierCard img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

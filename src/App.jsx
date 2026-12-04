@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import TierList from './TierList';
+import NikkeImageInfo from './NikkeImageInfo';
+import { nikkePortrait } from './nikkePortrait';
 import SimulationPanel from './SimulationPanel';
 
 const manufacturers = ['엘리시온', '미실리스', '테트라', '필그림', '어브노멀'];
@@ -569,6 +572,7 @@ const createEmptyEffect = () => ({
 });
 
 function App() {
+  const [page, setPage] = useState('squad');
   const [nikkes, setNikkes] = useState([]);
   const [form, setForm] = useState(createEmptyForm);
   const [editingId, setEditingId] = useState(null);
@@ -589,7 +593,7 @@ function App() {
   const [apiError, setApiError] = useState('');
   const [importingSkills, setImportingSkills] = useState(false);
   const [importingFavoriteItemSkills, setImportingFavoriteItemSkills] = useState(false);
-  const [importingDildoro, setImportingDildoro] = useState(false);
+  const [importingBlablalink, setImportingBlablalink] = useState(false);
   const [importMessage, setImportMessage] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadMessage, setImageUploadMessage] = useState('');
@@ -624,7 +628,7 @@ function App() {
     const keyword = query.trim().toLowerCase();
 
     return nikkes.filter((nikke) => {
-      const matchesRarity = nikke.rarity === 'SSR';
+      const matchesRarity = page === 'tier' || nikke.rarity === 'SSR';
       const matchesManufacturer = !selectedManufacturers.length || selectedManufacturers.includes(nikke.manufacturer);
       const matchesCode = !selectedCodes.length || selectedCodes.includes(nikke.code);
       const matchesBurst = !selectedBursts.length || selectedBursts.includes(nikke.burst);
@@ -632,7 +636,7 @@ function App() {
 
       return matchesRarity && matchesManufacturer && matchesCode && matchesBurst && matchesWeapon && matchesNikkeKeyword(nikke, keyword);
     });
-  }, [nikkes, query, selectedBursts, selectedCodes, selectedManufacturers, selectedWeapons]);
+  }, [nikkes, page, query, selectedBursts, selectedCodes, selectedManufacturers, selectedWeapons]);
 
   const filteredManagedNikkes = useMemo(() => {
     const keyword = manageQuery.trim().toLowerCase();
@@ -909,18 +913,19 @@ function App() {
 
   const importNikkeData = async () => {
     try {
-      setImportingDildoro(true);
+      setImportingBlablalink(true);
       setImportMessage('');
-      const result = await requestJson('/import/nikke-calc', { method: 'POST' });
+      const result = await requestJson('/import/blablalink', { method: 'POST' });
       setNikkes(result.nikkes);
       setApiError('');
       setImportMessage(
-        `NIKKE 데이터 가져오기 완료 · 신규 ${result.created}명 · 기존 등록 ${result.existing}명 · 제외 ${result.skipped}명`,
+        `Blablalink 가져오기 완료 · 상세 ${result.sync.characters}명 · 이미지 ${result.sync.images}장 · 스쿼드 신규 ${result.created}명`
+        + (result.sync.warnings.length ? ` · 수집 실패 ${result.sync.warnings.length}건 (${result.sync.warnings[0]})` : ''),
       );
     } catch (error) {
       setApiError(error.message);
     } finally {
-      setImportingDildoro(false);
+      setImportingBlablalink(false);
     }
   };
 
@@ -1014,21 +1019,10 @@ function App() {
         draggable
         onDragStart={(event) => startDrag(event, nikke.id)}
         onDragEnd={() => setDraggingId(null)}
-        src={nikke.calculatorImageUrl || imageSource || nikke.faceImageUrl || 'https://placehold.co/360x240?text=NIKKE'}
+        src={nikkePortrait(nikke, imageSource)}
         alt={`${nikke.name} 이미지`}
       />
-      <div className="imageInfoOverlay" aria-hidden="true">
-        <strong>{nikke.name}</strong>
-        <span className="imageInfoBurst">
-          {nikke.rarity} · {nikke.burst}
-        </span>
-        <span>
-          {nikke.manufacturer} · {nikke.classType}
-        </span>
-        <span>
-          {nikke.code} · {nikke.weapon}
-        </span>
-      </div>
+      <NikkeImageInfo nikke={nikke} />
     </div>
   );
 
@@ -1113,12 +1107,99 @@ function App() {
     );
   };
 
+  const rosterFilters = (
+    <div className="rosterFilters">
+      <form className="searchRow" onSubmit={searchRoster}>
+        <input
+          value={queryInput}
+          onChange={(event) => setQueryInput(event.target.value)}
+          placeholder="이름/기업/병과/코드/무기/스킬 검색"
+        />
+        <button type="submit" className="button">
+          검색
+        </button>
+        <button type="button" className="button ghost" onClick={clearRosterFilters}>
+          초기화
+        </button>
+      </form>
+      <div className="filterGroup manufacturerFilterGroup">
+        <span>제조사</span>
+        <div className="filterButtons">
+          {manufacturers.map((manufacturer) => (
+            <button
+              key={manufacturer}
+              type="button"
+              className={`filterChip ${selectedManufacturers.includes(manufacturer) ? 'active' : ''}`}
+              aria-pressed={selectedManufacturers.includes(manufacturer)}
+              onClick={() => toggleFilterValue(setSelectedManufacturers, manufacturer)}
+            >
+              {manufacturer}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="filterGroup">
+        <span>무기</span>
+        <div className="filterButtons">
+          {weapons.map((weapon) => (
+            <button
+              key={weapon}
+              type="button"
+              className={`filterChip ${selectedWeapons.includes(weapon) ? 'active' : ''}`}
+              aria-pressed={selectedWeapons.includes(weapon)}
+              onClick={() => toggleFilterValue(setSelectedWeapons, weapon)}
+            >
+              {weapon}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="filterGroup">
+        <span>속성</span>
+        <div className="filterButtons">
+          {codes.map((code) => (
+            <button
+              key={code}
+              type="button"
+              className={`filterChip ${selectedCodes.includes(code) ? 'active' : ''}`}
+              aria-pressed={selectedCodes.includes(code)}
+              onClick={() => toggleFilterValue(setSelectedCodes, code)}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="filterGroup">
+        <span>버스트</span>
+        <div className="filterButtons">
+          {bursts.map((burst) => (
+            <button
+              key={burst}
+              type="button"
+              className={`filterChip ${selectedBursts.includes(burst) ? 'active' : ''}`}
+              aria-pressed={selectedBursts.includes(burst)}
+              onClick={() => toggleFilterValue(setSelectedBursts, burst)}
+            >
+              {burst}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <main className="container">
+      <nav className="mainMenu" aria-label="메인 메뉴">
+        <button type="button" className="filterChip" aria-pressed={page === 'squad'} onClick={() => setPage('squad')}>스쿼드</button>
+        <button type="button" className="filterChip" aria-pressed={page === 'tier'} onClick={() => { setTooltip(null); setPage('tier'); }}>티어리스트</button>
+      </nav>
+      {page === 'tier' && <TierList nikkes={nikkes} filteredNikkes={filteredNikkes} rosterFilters={rosterFilters} loading={loading} apiError={apiError} />}
+      <div className="squadPage" hidden={page !== 'squad'}>
       <header className="hero">
         <div>
-          <p className="eyebrow">Goddess of Victory: NIKKE</p>
-          <h1>승리의 여신: 니케 스쿼드 빌더</h1>
+          <h1>니케 스쿼드 구성</h1>
           <p>니케 이미지를 드래그해 5인 스쿼드를 구성하고, 이미지 hover로 스킬 정보를 확인하세요.</p>
         </div>
         <div className="summaryGrid" aria-label="스쿼드 요약">
@@ -1141,8 +1222,8 @@ function App() {
       )}
 
       <div className="importActions" aria-label="데이터 가져오기">
-        <button type="button" className="button ghost" onClick={importNikkeData} disabled={importingDildoro}>
-          {importingDildoro ? 'NIKKE 데이터 가져오는 중' : 'NIKKE 데이터 가져오기'}
+        <button type="button" className="button" onClick={importNikkeData} disabled={importingBlablalink}>
+          {importingBlablalink ? 'Blablalink에서 가져오는 중' : 'Blablalink에서 누락 니케 가져오기'}
         </button>
         <button type="button" className="button ghost" onClick={importSsrSkillsFromNamuWiki} disabled={importingSkills}>
           {importingSkills ? 'SSR 스킬 가져오는 중' : 'SSR 스킬 가져오기'}
@@ -1322,85 +1403,7 @@ function App() {
                 <h2>니케 선택</h2>
               </div>
             </div>
-            <div className="rosterFilters">
-              <form className="searchRow" onSubmit={searchRoster}>
-                <input
-                  value={queryInput}
-                  onChange={(event) => setQueryInput(event.target.value)}
-                  placeholder="이름/기업/병과/코드/무기/스킬 검색"
-                />
-                <button type="submit" className="button">
-                  검색
-                </button>
-                <button type="button" className="button ghost" onClick={clearRosterFilters}>
-                  초기화
-                </button>
-              </form>
-              <div className="filterGroup manufacturerFilterGroup">
-                <span>제조사</span>
-                <div className="filterButtons">
-                  {manufacturers.map((manufacturer) => (
-                    <button
-                      key={manufacturer}
-                      type="button"
-                      className={`filterChip ${selectedManufacturers.includes(manufacturer) ? 'active' : ''}`}
-                      aria-pressed={selectedManufacturers.includes(manufacturer)}
-                      onClick={() => toggleFilterValue(setSelectedManufacturers, manufacturer)}
-                    >
-                      {manufacturer}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="filterGroup">
-                <span>무기</span>
-                <div className="filterButtons">
-                  {weapons.map((weapon) => (
-                    <button
-                      key={weapon}
-                      type="button"
-                      className={`filterChip ${selectedWeapons.includes(weapon) ? 'active' : ''}`}
-                      aria-pressed={selectedWeapons.includes(weapon)}
-                      onClick={() => toggleFilterValue(setSelectedWeapons, weapon)}
-                    >
-                      {weapon}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="filterGroup">
-                <span>속성</span>
-                <div className="filterButtons">
-                  {codes.map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      className={`filterChip ${selectedCodes.includes(code) ? 'active' : ''}`}
-                      aria-pressed={selectedCodes.includes(code)}
-                      onClick={() => toggleFilterValue(setSelectedCodes, code)}
-                    >
-                      {code}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="filterGroup">
-                <span>버스트</span>
-                <div className="filterButtons">
-                  {bursts.map((burst) => (
-                    <button
-                      key={burst}
-                      type="button"
-                      className={`filterChip ${selectedBursts.includes(burst) ? 'active' : ''}`}
-                      aria-pressed={selectedBursts.includes(burst)}
-                      onClick={() => toggleFilterValue(setSelectedBursts, burst)}
-                    >
-                      {burst}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            {rosterFilters}
             <p className="resultInfo">미선택 {filteredNikkes.filter((nikke) => !categoryUsedIds.has(nikke.id)).length} 니케</p>
             <ul className="tileList">{filteredNikkes.map((nikke) => renderNikkeCard(nikke, 'squad'))}</ul>
           </section>
@@ -1416,6 +1419,7 @@ function App() {
           {renderSkillTooltip(tooltip.nikke, 'skillTooltip visible')}
         </div>
       )}
+      </div>
     </main>
   );
 }

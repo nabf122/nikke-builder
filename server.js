@@ -1,28 +1,34 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { simulateSquad } from './simulation.js';
+import { promisify } from 'node:util';
+import { python, simulateSquad } from './simulation.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const dbDir = join(__dirname, 'data');
 const dbPath = join(dbDir, 'nikkes.sqlite');
+const localSqlite = join(__dirname, 'node_modules', '.local-tools', 'sqlite', 'sqlite3.exe');
+const sqlite = process.platform === 'win32' && existsSync(localSqlite) ? localSqlite : 'sqlite3';
 const uploadDir = join(dbDir, 'uploads');
 const nikkeDataDir = join(uploadDir, 'nikke');
 const calculatorDir = join(__dirname, 'nikke-calc');
 const calculatorImageDir = join(calculatorDir, 'image');
 const calculatorImagePrefix = '/uploads/calculator/';
-const calculatorImages = new Set(existsSync(calculatorImageDir)
-  ? readdirSync(calculatorImageDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && extname(entry.name) === '.webp')
-    .map((entry) => entry.name)
-  : []);
+const calculatorImageExists = (fileName) => (
+  /^[^\\/:*?"<>|\x00-\x1f]+\.webp$/u.test(fileName)
+  && lstatSync(join(calculatorImageDir, fileName), { throwIfNoEntry: false })?.isFile()
+);
 const getCalculatorImageUrl = (name) => {
   const fileName = `${name.normalize('NFC').replace(/[\\/:：*?"<>|]/g, '_')}.webp`;
-  return calculatorImages.has(fileName) ? `${calculatorImagePrefix}${encodeURIComponent(fileName)}` : '';
+  return calculatorImageExists(fileName) ? `${calculatorImagePrefix}${encodeURIComponent(fileName)}` : '';
 };
+const runPython = promisify(execFile);
+const importerDir = join(__dirname, 'nikke-importer');
+const importerVenv = join(importerDir, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+let importingBlablalink = false;
 const port = Number(process.env.API_PORT || 3001);
 const maxUploadBytes = 5 * 1024 * 1024;
 const imageMimeTypes = new Map([
@@ -141,7 +147,7 @@ const namuWikiTitleAliases = {
 
 const runSql = (sql, json = false) => {
   const args = json ? ['-json', dbPath] : [dbPath];
-  const output = execFileSync('sqlite3', args, { encoding: 'utf8', input: sql, maxBuffer: 16 * 1024 * 1024 });
+  const output = execFileSync(sqlite, args, { encoding: 'utf8', input: sql, maxBuffer: 16 * 1024 * 1024 });
   return json ? JSON.parse(output || '[]') : output;
 };
 
@@ -1022,7 +1028,7 @@ const importCalculatorCharacters = () => {
       classType: character.class, burst, burstCooldown: normalizeCooldown(character.burst_cooldown),
       code: character.element_code, weapon: character.weapon_type,
       squadRole: `${character.class} · ${character.weapon_type} · ${character.element_code}`,
-      skill1, skill2, burstSkill, favoriteItemAvailable: favoriteItems.has(key),
+      skill1, skill2, burstSkill, favoriteItemAvailable: Boolean(raw['애장품']) || favoriteItems.has(key),
       imageUrl: getCalculatorImageUrl(name),
     };
     statements.push(`INSERT INTO nikkes (${columns.join(', ')}) VALUES (${nikkeValues(nikke)});`);
@@ -1049,7 +1055,7 @@ const server = createServer(async (request, response) => {
 
     if (request.method === 'GET' && path.startsWith(calculatorImagePrefix)) {
       const fileName = decodeURIComponent(path.slice(calculatorImagePrefix.length));
-      if (!calculatorImages.has(fileName) || !existsSync(join(calculatorImageDir, fileName))) {
+      if (!calculatorImageExists(fileName)) {
         sendJson(response, 404, { error: 'Image not found.' });
         return;
       }
@@ -1077,7 +1083,9 @@ const server = createServer(async (request, response) => {
         const result = await simulateSquad(await readBody(request));
         sendJson(response, 200, result);
       } catch (error) {
-        sendJson(response, error.status || 500, { error: error.message });
+        sendJson(response, error.status || 500, {
+          error: error.message, ...(error.code === 'UNPARSED_SKILLS' && { code: error.code }),
+        });
       }
       return;
     }
@@ -1114,6 +1122,33 @@ const server = createServer(async (request, response) => {
 
     if (request.method === 'POST' && path === '/api/import/nikke-calc') {
       sendJson(response, 200, importCalculatorCharacters());
+      return;
+    }
+
+    if (request.method === 'POST' && path === '/api/import/blablalink') {
+      if (importingBlablalink) {
+        sendJson(response, 409, { error: 'Blablalink 가져오기가 이미 진행 중입니다.' });
+        return;
+      }
+      importingBlablalink = true;
+      try {
+        const importerPython = existsSync(importerVenv) ? importerVenv : python;
+        const { stdout } = await runPython(importerPython, [join(importerDir, 'sync.py')], {
+          cwd: __dirname, windowsHide: true, timeout: 180_000, maxBuffer: 1024 * 1024,
+          env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+        });
+        const sync = JSON.parse(stdout);
+        sendJson(response, 200, { ...importCalculatorCharacters(), sync });
+      } catch (error) {
+        const detail = error.stderr?.trim().split(/\r?\n/).at(-1);
+        console.error('Blablalink import failed:', error.stderr || error.message);
+        sendJson(response, 502, {
+          error: error.killed ? 'Blablalink 가져오기 시간이 초과되었습니다.'
+            : `Blablalink 가져오기 실패 · ${detail || error.code || error.message}`,
+        });
+      } finally {
+        importingBlablalink = false;
+      }
       return;
     }
 

@@ -1,4 +1,4 @@
-# GameCharacterReview
+# nikke-builder
 
 `승리의 여신: 니케` 스쿼드 구성을 연습하기 위한 React(Vite) 프로젝트입니다.
 
@@ -48,7 +48,6 @@ npm run dev
 
 `nikke-calc/`의 계산기를 사용합니다. Python 3.13 이상과 계산기 데이터가 필요하며, 추가 Python 패키지는 필요하지 않습니다.
 일반 `git clone`으로 받은 경우 `git submodule update --init nikke-calc`로 계산기와 데이터를 내려받으세요.
-앱의 **NIKKE 데이터 가져오기**로 계산기 캐릭터 중 로컬 DB에 없는 항목을 등록할 수 있습니다.
 Windows에서는 사용자 기본 경로의 Python313을 우선 사용합니다. 다른 위치에 설치했다면 PowerShell에서 실행 파일을 지정하세요.
 
 ```powershell
@@ -61,6 +60,28 @@ npm run dev:all
 개인 계정 육성이나 아레나 PvP 결과는 반영하지 않습니다. 적용 스펙과 계산기 경고는 결과에 함께 표시됩니다.
 
 연동 검증: `node --test tests/simulation.test.js`
+
+## Blablalink 누락 니케 가져오기
+
+`nikke-importer/`의 가져오기 스크립트는 이 프로젝트와 함께 내려받을 수 있습니다.
+Windows에서는 가져오기 전용 가상 환경을 만들고 의존성을 설치합니다.
+
+```powershell
+python -m venv nikke-importer/.venv
+.\nikke-importer\.venv\Scripts\python.exe -m pip install -r nikke-importer/requirements.txt
+npm run dev:all
+```
+
+**니케 스쿼드 구성** 화면에서 **Blablalink에서 누락 니케 가져오기**를 누르면
+공개 캐릭터 목록과 기존 계산기 데이터를 ID로 비교합니다. 새 캐릭터의 한국어 상세 정보를
+계산기 데이터에 추가하고, 빠진 초상화를 `nikke-calc/image/<캐릭터명>.webp`에 저장합니다.
+스쿼드 DB에는 아직 등록되지 않은 캐릭터만 추가합니다. 기존 초상화와 등록 정보는 보존합니다.
+
+이미지만 채우려면 프로젝트 루트에서 아래 명령을 실행하세요.
+
+```powershell
+.\nikke-importer\.venv\Scripts\python.exe nikke-importer/sync.py --images-only
+```
 
 ## 프런트엔드 빌드
 

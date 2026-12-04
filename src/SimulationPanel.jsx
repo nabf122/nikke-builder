@@ -88,17 +88,23 @@ export default function SimulationPanel({ names }) {
   const [result, setResult] = useState(null);
   const [view, setView] = useState('summary');
   const [error, setError] = useState('');
-  const calculate = async () => {
+  const [unparsedSquad, setUnparsedSquad] = useState(null);
+  const squadKey = JSON.stringify(names);
+  const calculate = async (allowUnparsed = false) => {
     setBusy(true);
     setError('');
     setResult(null);
+    setUnparsedSquad(null);
     try {
       const response = await fetch('/api/simulation', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ squad: names, duration: Number(duration), bossCode }),
+        body: JSON.stringify({ squad: names, duration: Number(duration), bossCode, allowUnparsed }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || '계산에 실패했습니다.');
+      if (!response.ok) {
+        if (data.code === 'UNPARSED_SKILLS') setUnparsedSquad(squadKey);
+        throw new Error(data.error || '계산에 실패했습니다.');
+      }
       setResult(data);
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -123,13 +129,21 @@ export default function SimulationPanel({ names }) {
         <p>기본 육성 스펙 · 선택한 보스 속성 · 크리티컬 기대값으로 계산합니다. 편성 순서와 캐릭터별 기본 운용이 반영됩니다. 아레나 PvP 결과는 지원하지 않습니다.</p>
         <div className="simulationControls">
           <label>전투 시간(초) <input type="number" min="10" max="180" step="1" value={duration} disabled={busy} onChange={(event) => { setDuration(event.target.value); setResult(null); }} /></label>
-          <button type="button" className="button small" disabled={busy || names.length !== 5 || !Number.isInteger(Number(duration)) || Number(duration) < 10 || Number(duration) > 180} onClick={calculate}>{busy ? '계산 중…' : '대미지 계산'}</button>
+          <button type="button" className="button small" disabled={busy || names.length !== 5 || !Number.isInteger(Number(duration)) || Number(duration) < 10 || Number(duration) > 180} onClick={() => calculate()}>{busy ? '계산 중…' : '대미지 계산'}</button>
+          {unparsedSquad === squadKey && (
+            <button type="button" className="button small ghost" disabled={busy || !Number.isInteger(Number(duration)) || Number(duration) < 10 || Number(duration) > 180} onClick={() => calculate(true)}>
+              미등록 스킬 제외하고 추정
+            </button>
+          )}
         </div>
         {names.length !== 5 && <p>니케 5명을 편성하면 계산할 수 있습니다.</p>}
         <div aria-live="polite">
           {busy && <p>전투를 계산하고 있습니다. 잠시 기다려 주세요.</p>}
           {error && <p role="alert">{error}</p>}
           {result && <>
+            {result.unparsedSkills?.length > 0 && (
+              <p className="apiStatus">추정 결과 · {result.unparsedSkills.join(', ')}의 스킬 효과를 제외했습니다.</p>
+            )}
             <p><strong>총 대미지 {number(result.total_damage)}</strong> · DPS {number(result.total_damage / result.duration)} · {result.duration}초 · 보스 속성 {result.boss.code ?? '없음'}</p>
             <div className="simulationViews" role="group" aria-label="시뮬레이션 결과 보기">
               <button type="button" className={`filterChip ${view === 'summary' ? 'active' : ''}`} aria-pressed={view === 'summary'} onClick={() => setView('summary')}>요약</button>
