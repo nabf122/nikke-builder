@@ -33,3 +33,21 @@ test('runs a deterministic simulation with complete damage intervals', async () 
   assert.equal(againstElectric.boss.def, first.boss.def);
   assert.ok(againstElectric.members[0].damage > first.members[0].damage);
 });
+
+test('applies selected growth data from an account profile', async () => {
+  const request = { squad: ['리타', '센티', '모더니아', '홍련', '라피'], duration: 10 };
+  const baseline = await simulateSquad(request);
+  const result = await simulateSquad({ ...request, profile: {
+    base: 'default',
+    _meta: { openid: 'ignored' },
+    _account: { synchro_level: 200, console_warnings: ['ignored'] },
+    chars: {
+      ' 홍련 ': { skill_levels: { 1: 1, 2: 1, 3: 1 }, core_enhancement: 0, _overload: {} },
+      '편성 밖 니케': { skill_levels: 100 },
+    },
+  } });
+  assert.ok(result.members[3].damage < baseline.members[3].damage);
+  await assert.rejects(simulateSquad({ ...request, profile: 'local-profile' }), /프로필 JSON/);
+  await assert.rejects(simulateSquad({ ...request, profile: { chars: { 홍련: { skill_levels: 100 } } } }),
+    { status: 400 });
+});

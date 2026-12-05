@@ -3,6 +3,7 @@ import TierList from './TierList';
 import NikkeImageInfo from './NikkeImageInfo';
 import { nikkePortrait } from './nikkePortrait';
 import SimulationPanel from './SimulationPanel';
+import GrowthProfilePanel from './GrowthProfilePanel';
 
 const manufacturers = ['엘리시온', '미실리스', '테트라', '필그림', '어브노멀'];
 const classes = ['화력형', '방어형', '지원형'];
@@ -572,6 +573,7 @@ const createEmptyEffect = () => ({
 });
 
 function App() {
+  const [growthProfile, setGrowthProfile] = useState({ selected: null, revision: 0 });
   const [page, setPage] = useState('squad');
   const [nikkes, setNikkes] = useState([]);
   const [form, setForm] = useState(createEmptyForm);
@@ -1194,7 +1196,11 @@ function App() {
       <nav className="mainMenu" aria-label="메인 메뉴">
         <button type="button" className="filterChip" aria-pressed={page === 'squad'} onClick={() => setPage('squad')}>스쿼드</button>
         <button type="button" className="filterChip" aria-pressed={page === 'tier'} onClick={() => { setTooltip(null); setPage('tier'); }}>티어리스트</button>
+        <button type="button" className="filterChip" aria-pressed={page === 'profile'} onClick={() => { setTooltip(null); setPage('profile'); }}>육성 프로필</button>
       </nav>
+      {page === 'profile' && <GrowthProfilePanel profile={growthProfile.selected} onChange={(selected) => {
+        setGrowthProfile(({ revision }) => ({ selected, revision: revision + 1 }));
+      }} />}
       {page === 'tier' && <TierList nikkes={nikkes} filteredNikkes={filteredNikkes} rosterFilters={rosterFilters} loading={loading} apiError={apiError} />}
       <div className="squadPage" hidden={page !== 'squad'}>
       <header className="hero">
@@ -1351,7 +1357,10 @@ function App() {
                       </div>
                     </div>
 
-                    {activeCategory !== 'arena' && <SimulationPanel key={JSON.stringify(squadNikkes.map((nikke) => nikke.name))} names={squadNikkes.map((nikke) => nikke.name)} />}
+                    {activeCategory !== 'arena' && <SimulationPanel
+                      key={`${growthProfile.revision}:${JSON.stringify(squadNikkes.map((nikke) => nikke.name))}`}
+                      names={squadNikkes.map((nikke) => nikke.name)} profile={growthProfile.selected}
+                    />}
                     <details className="squadAnalysisDetails" defaultOpen={isActiveSquad}>
                       <summary>효과 체크</summary>
                       <div className="squadAnalysisBody">

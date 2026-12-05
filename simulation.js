@@ -3,12 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeNikkeName, readGrowthProfile, squadGrowthProfile } from './growthProfile.js';
 
 const calculatorDir = fileURLToPath(new URL('./nikke-calc/', import.meta.url));
 const timelineScript = fileURLToPath(new URL('./scripts/simulate-damage-timeline.py', import.meta.url));
 const installedPython = join(homedir(), 'AppData/Local/Programs/Python/Python313/python.exe');
 export const python = process.env.PYTHON_EXECUTABLE || (existsSync(installedPython) ? installedPython : process.platform === 'win32' ? 'py' : 'python3');
-const normalizeName = (name) => name.normalize('NFKC').replace(/\s+/g, '').replace(/：/g, ':');
 const bossCodes = new Set(['작열', '수냉', '전격', '철갑', '풍압']);
 let running = false;
 
@@ -23,11 +23,19 @@ export async function simulateSquad(body) {
   if (bossCode !== '' && !bossCodes.has(bossCode)) fail('올바른 보스 속성을 선택해 주세요.');
   const names = Object.keys(JSON.parse(readFileSync(join(calculatorDir, 'data/parsed_nikke.json'), 'utf8')));
   const squad = body.squad.map((name) => {
-    const matches = names.filter((candidate) => normalizeName(candidate) === normalizeName(name));
+    const matches = names.filter((candidate) => normalizeNikkeName(candidate) === normalizeNikkeName(name));
     if (matches.length !== 1) fail(`계산기에서 지원하지 않는 니케 이름입니다: ${name}`);
     return matches[0];
   });
   if (new Set(squad).size !== 5) fail('같은 니케를 중복 편성할 수 없습니다.');
+  let profile;
+  if (body.profile !== undefined) {
+    try {
+      profile = squadGrowthProfile(readGrowthProfile(body.profile), squad);
+    } catch (error) {
+      fail(error.message);
+    }
+  }
   const parsedSkills = JSON.parse(readFileSync(join(calculatorDir, 'data/parsed_skills.json'), 'utf8'));
   const unparsed = squad.filter((name) => !Object.hasOwn(parsedSkills, name));
   if (unparsed.length && body.allowUnparsed !== true) {
@@ -53,6 +61,7 @@ export async function simulateSquad(body) {
       });
       child.stdin.on('error', () => {});
       const request = { squad, sim: { duration, expected: true } };
+      if (profile) request.profile = profile;
       if (unparsed.length) request.sim.allow_unparsed = true;
       if (bossCode) request.enemy = { code: bossCode };
       child.stdin.end(`${JSON.stringify(request)}\n`);

@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { squadGrowthProfile } from '../growthProfile.js';
 
 const number = (value) => Math.round(value).toLocaleString('ko-KR');
 const compactNumber = new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumSignificantDigits: 3 });
+const skillLabel = (value) => typeof value === 'number' || typeof value === 'string' ? value : '–';
 
 function CumulativeDamageChart({ rows, members, maximum }) {
   const duration = rows.at(-1).end;
@@ -81,7 +83,7 @@ function DamageTimeline({ intervals, members, cumulative = false }) {
   );
 }
 
-export default function SimulationPanel({ names }) {
+export default function SimulationPanel({ names, profile }) {
   const [duration, setDuration] = useState(180);
   const [bossCode, setBossCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -90,6 +92,7 @@ export default function SimulationPanel({ names }) {
   const [error, setError] = useState('');
   const [unparsedSquad, setUnparsedSquad] = useState(null);
   const squadKey = JSON.stringify(names);
+  const selectedProfile = profile && squadGrowthProfile(profile.data, names);
   const calculate = async (allowUnparsed = false) => {
     setBusy(true);
     setError('');
@@ -98,7 +101,8 @@ export default function SimulationPanel({ names }) {
     try {
       const response = await fetch('/api/simulation', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ squad: names, duration: Number(duration), bossCode, allowUnparsed }),
+        body: JSON.stringify({ squad: names, duration: Number(duration), bossCode, allowUnparsed,
+          ...(selectedProfile && { profile: selectedProfile }) }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -126,7 +130,27 @@ export default function SimulationPanel({ names }) {
             </select>
           </label>
         </div>
-        <p>기본 육성 스펙 · 선택한 보스 속성 · 크리티컬 기대값으로 계산합니다. 편성 순서와 캐릭터별 기본 운용이 반영됩니다. 아레나 PvP 결과는 지원하지 않습니다.</p>
+        {selectedProfile && <>
+          <p><strong>{profile.name}</strong> · 편성 {names.length}명 중 {Object.keys(selectedProfile.chars).length}명에 프로필 적용</p>
+          <ul aria-label="편성별 육성 미리보기">
+            {names.map((name) => {
+              const entry = Object.hasOwn(selectedProfile.chars, name) ? selectedProfile.chars[name] : null;
+              const skills = entry?.skill_levels;
+              const skillText = typeof skills === 'object' && skills !== null
+                ? [1, 2, 3].map((slot) => skillLabel(Array.isArray(skills) ? skills[slot - 1] : skills[slot])).join('/')
+                : skillLabel(skills);
+              const details = [
+                skills != null && `스킬 ${skillText}`,
+                Number.isInteger(entry?.breakthrough) && `돌파 ${entry.breakthrough}`,
+                Number.isInteger(entry?.core_enhancement) && `코어 강화 ${entry.core_enhancement}`,
+                entry?.equipment && typeof entry.equipment === 'object' && `장비 ${Object.keys(entry.equipment).length}부위`,
+              ].filter(Boolean);
+              return <li key={name}>{name} · {entry ? (details.join(' · ') || '프로필 적용') :
+                (selectedProfile.base === 'ungrown' ? '프로필에 없음, 미육성 적용' : '프로필에 없음, 기본 육성 적용')}</li>;
+            })}
+          </ul>
+        </>}
+        <p>{profile ? '육성 프로필과 계산기의 기본 레벨 정책' : '기본 육성 스펙'} · 선택한 보스 속성 · 크리티컬 기대값으로 계산합니다. 편성 순서와 캐릭터별 기본 운용이 반영됩니다.</p>
         <div className="simulationControls">
           <label>전투 시간(초) <input type="number" min="10" max="180" step="1" value={duration} disabled={busy} onChange={(event) => { setDuration(event.target.value); setResult(null); }} /></label>
           <button type="button" className="button small" disabled={busy || names.length !== 5 || !Number.isInteger(Number(duration)) || Number(duration) < 10 || Number(duration) > 180} onClick={() => calculate()}>{busy ? '계산 중…' : '대미지 계산'}</button>
